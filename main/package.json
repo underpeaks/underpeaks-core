@@ -44,8 +44,6 @@
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.90.1",
     "@underpeaks/generator-core": "^1.0.100",
-    "@underpeaks/generator-flutter": "^1.0.102",
-    "@underpeaks/generator-nextjs": "^1.0.97",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.2",
     "checkbox": "^0.0.1",

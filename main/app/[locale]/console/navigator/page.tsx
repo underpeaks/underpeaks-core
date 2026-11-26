@@ -145,13 +145,14 @@ export default function NavigatorPage() {
                   <select
                     value={route.attach_to ?? ''}
                     onChange={(e) => updateRoute(route.route_id, 'attach_to', e.target.value)}
-                    className="w-32 px-3 py-2 text-sm border border-gray-200 rounded-md bg-gray-50 shrink-0"
+                    className="w-40 px-3 py-2 text-sm border border-gray-200 rounded-md bg-gray-50 shrink-0"
                   >
                     <option value="">Attach to…</option>
                     <option value="nav-icon">Nav icon</option>
                     <option value="footer-link">Footer link</option>
                     <option value="card-tap">Card tap</option>
                     <option value="primary-action">Primary action</option>
+                    <option value="fab">Floating action button</option>
                   </select>
                   <button onClick={() => deleteRoute(route.route_id)} className="p-2 text-gray-400 hover:text-red-500 transition shrink-0">
                     <FiTrash2 size={14} />

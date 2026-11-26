@@ -4,6 +4,7 @@ import {
   FiFileText, FiImage, FiLink, FiGrid, FiGift,
   FiDroplet, FiZap, FiLock,
   FiCompass,
+  FiToggleRight,
 } from 'react-icons/fi'
 import type { ReactNode } from 'react'
 
@@ -68,7 +69,7 @@ export const menuSections: MenuSection[] = [
       { label: 'Pages',        path: '/console/pages',      icon: <FiFileText size={14} /> },
       { label: 'Navigator',        path: '/console/navigator',  icon: <FiCompass size={14} />  },
       { label: 'Theme',        path: '/console/themePage',  icon: <FiDroplet size={14} />  },
-    ],
+{ label: 'Feature Flags', path: '/console/feature-flags', icon: <FiToggleRight size={14} /> },    ],
   },
 
   // -------------------------------------------------------------------------

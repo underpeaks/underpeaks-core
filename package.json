@@ -15,8 +15,6 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.50.5",
     "@underpeaks/generator-core": "^1.0.102",
-    "@underpeaks/generator-flutter": "^1.0.104",
-    "@underpeaks/generator-nextjs": "^1.0.100",
     "chalk": "^5.4.1",
     "commander": "^14.0.0",
     "framer-motion": "^12.23.3",

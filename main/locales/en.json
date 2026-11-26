@@ -1619,6 +1619,7 @@
       "colours": "Colours",
       "typography": "Typography",
       "spacing": "Spacing & Radius",
+      "styles": "Styles",
       "featureFlags": "Feature Flags",
       "presets": "Presets"
     }
@@ -2589,7 +2590,15 @@
   "savePreferences": "Save preferences",
   "cookiePreferences": "Cookie preferences",
   "policyLink": "Privacy policy"
+},
+  "featureFlagsPage": {
+    "heading": "Feature Flags",
+    "comingSoonBadge":"COMING SOON",
+    "hostedOnly": "Hosted plan",
+    "comingSoon": "Coming soon",
+    "noMatchingPage": "No matching page in this project yet",
+    "pagesLoadFailed": "Pages could not be loaded.",
+    "subheading": "Toggle features ..."
+
 }
-
-
 }

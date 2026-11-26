@@ -1,3 +1,5 @@
+// File: app/[locale]/console/pages/components/PageDrawer.tsx
+
 'use client'
 
 import { useState, useEffect } from 'react'
@@ -10,12 +12,14 @@ import Select from 'react-select'
 import {
   TEMPLATE_GROUPS, TEMPLATES,
   MOBILE_HEADER_TYPES, MOBILE_BOTTOM_TYPES, WEB_HEADER_TYPES, WEB_FOOTER_TYPES,
+  mobileHeaderChoice, applyMobileHeaderChoice,
 } from './types'
 import { useAuth } from '../../layout'
 
 import type {
   PageItem, ModelSummary, PageVisibility,
-  MobileHeaderType, MobileBottomType, WebHeaderType, WebFooterType, NavSettings,
+  MobileHeaderChoice, MobileBottomType, WebHeaderType, WebFooterType, NavSettings,
+  MobileNavSettings,
 } from './types'
 
 // NEW: template types whose data model is forced to nxf_users, never
@@ -24,6 +28,8 @@ import type {
 // against for both platforms).
 const AUTH_TEMPLATE_TYPES = ['sign_in', 'sign_up', 'forgot_password', 'reset_password'] as const
 
+const MAX_BOTTOM_NAV = 5
+
 interface PageDrawerProps {
   open:     boolean
   onClose:  () => void
@@ -31,10 +37,13 @@ interface PageDrawerProps {
   models:   ModelSummary[]
   initial?: PageItem | null
   saving:   boolean
+  // How many OTHER pages already use Bottom Nav. The bar holds 3 to 5 items,
+  // so a sixth is refused. Omit to turn the check off.
+  bottomNavCount?: number
 }
 
 export default function PageDrawer({
-  open, onClose, onSave, models, initial, saving,
+  open, onClose, onSave, models, initial, saving, bottomNavCount,
 }: PageDrawerProps) {
   const t      = useTranslations('pagesPage')
   const locale = useLocale()
@@ -45,8 +54,9 @@ export default function PageDrawer({
   const [slug,          setSlug]          = useState('')
   const [modelId,       setModelId]       = useState('')
   const [template,      setTemplate]      = useState('list')
-  const [mobileHeader,  setMobileHeader]  = useState<MobileHeaderType>('none')
+  const [mobileHeader,  setMobileHeader]  = useState<MobileHeaderChoice>('none')
   const [mobileBottom,  setMobileBottom]  = useState<MobileBottomType>('none')
+  const [bottomNavError, setBottomNavError] = useState('')
   const [webHeader,     setWebHeader]     = useState<WebHeaderType>('none')
   const [webFooter,     setWebFooter]     = useState<WebFooterType>('none')
   const [visibility,    setVisibility]    = useState<PageVisibility>('public')
@@ -72,7 +82,7 @@ export default function PageDrawer({
       setTemplate(init.template_type ?? init.template ?? 'list')
 
       const navSettings: NavSettings | null = init.nav_settings ?? null
-      setMobileHeader(navSettings?.mobile?.header ?? 'none')
+      setMobileHeader(navSettings?.mobile ? mobileHeaderChoice(navSettings.mobile) : 'none')
       setMobileBottom(navSettings?.mobile?.bottom ?? 'none')
       setWebHeader(navSettings?.web?.header ?? 'none')
       setWebFooter(navSettings?.web?.footer ?? 'none')
@@ -149,6 +159,10 @@ export default function PageDrawer({
     visibility === 'public' &&
     !!linkedMenuId
 
+  // System models (nxf_system_*, nxf_users) are never a user's choice of data
+  // model. Rows without an is_system flag are kept.
+  const selectableModels = models.filter((m) => !(m as any).is_system)
+
   // NEW: is the current template one of the four auth types whose model
   // is forced to nxf_users? Same logic as Studio's PageDrawer.tsx.
   const isAuthTemplate = (AUTH_TEMPLATE_TYPES as readonly string[]).includes(template)
@@ -165,20 +179,32 @@ export default function PageDrawer({
     }
   }, [isAuthTemplate, nxfUsersModel])
 
-  const buildSavePayload = (): Partial<PageItem> => ({
-    title: name.trim(),
-    slug: slug.trim(),
-    model_id: isAuthTemplate ? ((nxfUsersModel?.sm_id ?? modelId) || null) : (modelId || null),
-    template_type: template,
-    nav_settings: {
-      mobile: { header: mobileHeader, bottom: mobileBottom },
-      web:    { header: webHeader,    footer: webFooter },
-    },
-    visibility,
-    seo_title: seoTitle,
-    seo_description: seoDesc,
-    hidden,
-  } as unknown as Partial<PageItem>)
+  const buildSavePayload = (): Partial<PageItem> => {
+    // Keep anything already stored in nav_settings that this drawer does not
+    // edit (header_variant, bottom_variant, footer_variant, ...), so saving
+    // never wipes the bar styles.
+    const prev = ((initial as any)?.nav_settings ?? null) as NavSettings | null
+
+    const mobile = applyMobileHeaderChoice(
+      { ...(prev?.mobile ?? {}), header: 'none', bottom: mobileBottom } as MobileNavSettings,
+      mobileHeader,
+    )
+
+    return {
+      title: name.trim(),
+      slug: slug.trim(),
+      model_id: isAuthTemplate ? ((nxfUsersModel?.sm_id ?? modelId) || null) : (modelId || null),
+      template_type: template,
+      nav_settings: {
+        mobile,
+        web: { ...(prev?.web ?? {}), header: webHeader, footer: webFooter },
+      },
+      visibility,
+      seo_title: seoTitle,
+      seo_description: seoDesc,
+      hidden,
+    } as unknown as Partial<PageItem>
+  }
 
   const handleSave = async () => {
     if (!canSave) return
@@ -333,7 +359,7 @@ export default function PageDrawer({
                   {t('drawer.fields.visibility.label')}
                 </label>
                 <div className="flex gap-2">
-                  {(['public', 'admin', 'draft'] as PageVisibility[]).map((v) => (
+                  {(['public', 'admin', 'draft', 'authenticated'] as PageVisibility[]).map((v) => (
                     <button
                       key={v}
                       onClick={() => setVisibility(v)}
@@ -419,7 +445,7 @@ export default function PageDrawer({
                                  focus:outline-none focus:ring-2 focus:ring-gray-300 transition"
                     >
                       <option value="">{t('drawer.fields.model.noModel')}</option>
-                      {models.map((m) => (
+                      {selectableModels.map((m) => (
                         <option key={m.sm_id} value={m.sm_id}>{m.name}</option>
                       ))}
                     </select>
@@ -472,6 +498,11 @@ export default function PageDrawer({
                   className="text-sm"
                   styles={navSelectStyles}
                 />
+                {mobileHeader === 'app-bar-no-link' && (
+                  <p className="text-[11px] text-gray-400">
+                    The app bar shows on this page, but this page is not listed as a link inside it.
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-col gap-1">
@@ -482,11 +513,19 @@ export default function PageDrawer({
                   options={MOBILE_BOTTOM_TYPES.map((n) => ({ value: n.id, label: n.name, icon: n.icon }))}
                   value={MOBILE_BOTTOM_TYPES.filter((n) => n.id === mobileBottom)
                     .map((n) => ({ value: n.id, label: n.name, icon: n.icon }))[0]}
-                  onChange={(option: any) => setMobileBottom(option.value)}
+                  onChange={(option: any) => {
+                    if (option.value === 'bottom-nav' && bottomNavCount !== undefined && bottomNavCount >= MAX_BOTTOM_NAV) {
+                      setBottomNavError(`The bottom bar holds up to ${MAX_BOTTOM_NAV} pages. Move another page off Bottom Nav first.`)
+                      return
+                    }
+                    setBottomNavError('')
+                    setMobileBottom(option.value)
+                  }}
                   components={{ Option: CustomOption, SingleValue: CustomSingleValue }}
                   className="text-sm"
                   styles={navSelectStyles}
                 />
+                {bottomNavError && <p className="text-[11px] text-red-600">{bottomNavError}</p>}
                 <p className="text-[11px] text-gray-400">
                   Header and bottom nav are independent — both can show on the same page in the Flutter app.
                 </p>

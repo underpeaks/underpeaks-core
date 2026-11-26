@@ -43,8 +43,9 @@ import {
 import ColoursPage      from './pages/ColoursPage';
 import TypographyPage   from './pages/TypographyPage';
 import SpacingPage      from './pages/SpacingPage';
-import FeatureFlagsPage from './pages/FeatureFlagsPage';
+import FeatureFlagsPage from '../../../feature-flags/FeatureFlagsPage';
 import { ThemeProvider } from '../../ThemeContext';
+import StylesPage from './pages/StylesPage';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -87,7 +88,7 @@ const navItems: NavItem[] = [
   { id: 'colours',       label: 'nav.colours',      icon: <FiDroplet size={16} />    },
   { id: 'typography',    label: 'nav.typography',   icon: <FiType size={16} />       },
   { id: 'spacing',       label: 'nav.spacing',      icon: <FiSliders size={16} />    },
-  { id: 'feature-flags', label: 'nav.featureFlags', icon: <FiToggleLeft size={16} /> },
+  { id: 'style', label: 'nav.style', icon: <FiToggleLeft size={16} /> },
 ];
 
 /**
@@ -103,7 +104,7 @@ const pages: Record<string, React.ReactNode> = {
   'colours':       <ColoursPage />,
   'typography':    <TypographyPage />,
   'spacing':       <SpacingPage />,
-  'feature-flags': <FeatureFlagsPage />,
+  'styles':     <StylesPage />,
 };
 
 // ---------------------------------------------------------------------------

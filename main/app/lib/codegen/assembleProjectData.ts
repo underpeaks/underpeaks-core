@@ -34,9 +34,22 @@
  * row exists. All other tables (models/pages/routes/theme) are then
  * filtered against THAT row's own project_id, not the argument, so they
  * still resolve correctly.
+ *
+ * DEBUG: logs which project row was picked and how pages/models were kept
+ * or dropped, prefixed [codegen], so a wrong-project or missing-page problem
+ * is visible in the Core terminal.
  */
 
 import { getConfiguredAdapter } from '@/app/lib/getConfiguredAdapter'
+
+function countByProject(rows: any[] | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const r of rows ?? []) {
+    const k = String(r?.project_id ?? '(none)')
+    out[k] = (out[k] ?? 0) + 1
+  }
+  return out
+}
 
 export async function assembleProjectData(projectId: string) {
   const adapter  = getConfiguredAdapter()
@@ -61,6 +74,12 @@ export async function assembleProjectData(projectId: string) {
   // NOT the argument passed into this function.
   const localProjectId = projectRow.project_id
   const tenantId = projectRow.tenant_id ?? null
+
+  console.log(`[codegen] caller sent project_id='${projectId}' (ignored)`)
+  console.log(`[codegen] local project row: id=${localProjectId} name='${projectRow.name}' (rows in nxf_system_projects: ${(allProjects ?? []).length})`)
+  console.log(`[codegen] nxf_pages by project_id: ${JSON.stringify(countByProject(allPages))}`)
+  console.log(`[codegen] nxf_system_models by project_id: ${JSON.stringify(countByProject(allModels))}`)
+  console.log(`[codegen] nxf_page_routes by project_id: ${JSON.stringify(countByProject(allRoutes))}`)
 
   const models = (allModels ?? [])
     .filter((m: any) => m.project_id === localProjectId)
@@ -91,12 +110,22 @@ export async function assembleProjectData(projectId: string) {
   // console-only by construction (per architecture: real physical tables,
   // no shard/CMS split). Still exclude anything explicitly flagged admin,
   // in case that convention is ever reused here.
-  const pages = (allPages ?? [])
-    .filter((p: any) =>
-      p.project_id === localProjectId &&
-      p.page_type  !== 'admin' &&
-      p.visibility !== 'admin'
-    )
+  const projectPages = (allPages ?? []).filter((p: any) => p.project_id === localProjectId)
+  const isAdminPage  = (p: any) => p.page_type === 'admin' || p.visibility === 'admin'
+
+  const droppedAdmin = projectPages.filter(isAdminPage)
+  const otherProject = (allPages ?? []).filter((p: any) => p.project_id !== localProjectId)
+
+  console.log(`[codegen] pages: ${(allPages ?? []).length} total, ${projectPages.length} in this project, ${droppedAdmin.length} dropped as admin, ${otherProject.length} belong to another project_id`)
+  if (droppedAdmin.length > 0) {
+    console.log(`[codegen] dropped as admin: ${droppedAdmin.map((p: any) => `${p.title ?? p.name ?? p.slug} [${p.template_type}]`).join(', ')}`)
+  }
+  if (otherProject.length > 0) {
+    console.log(`[codegen] in another project: ${otherProject.map((p: any) => `${p.title ?? p.name ?? p.slug} (${p.project_id})`).join(', ')}`)
+  }
+
+  const pages = projectPages
+    .filter((p: any) => !isAdminPage(p))
     .map((p: any) => ({
       page_id:       p.page_id ?? p.id,
       name:          p.title ?? p.name ?? '',
@@ -107,6 +136,8 @@ export async function assembleProjectData(projectId: string) {
       model_id:      p.model_id ?? null,
       visibility:    p.visibility ?? 'public',
     }))
+
+  console.log(`[codegen] generating ${models.length} models, ${pages.length} pages`)
 
   const routes = (allRoutes ?? [])
     .filter((r: any) => r.project_id === localProjectId)
@@ -123,7 +154,15 @@ export async function assembleProjectData(projectId: string) {
     (t: any) => t.project_id === localProjectId
   )
 
+  // Saved flags and the chosen design style travel with the theme row. Core
+  // only passes them along: Studio's generate route enforces the edition lock,
+  // so nothing here needs to (or can) be trusted.
+  const savedFlags: Record<string, any> =
+    themeRow?.flags && typeof themeRow.flags === 'object' ? themeRow.flags : {}
+
   const theme = {
+    flags:        savedFlags,
+    design_style: themeRow?.design_style ?? savedFlags.designStyle ?? undefined,
     colours: themeRow?.colours ?? {
       primary:        '#0A0A0A',
       'primary-fg':   '#FFFFFF',

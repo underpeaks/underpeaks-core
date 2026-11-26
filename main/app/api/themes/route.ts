@@ -1,18 +1,24 @@
 /**
  * /app/api/themes/route.ts
  *
- * GET  /api/themes?user_id=xxx  — fetch theme for the user's project
- * POST /api/themes              — save theme for the user's project
+ * GET  /api/themes?user_id=xxx  - fetch theme for the user's project
+ * POST /api/themes              - save theme for the user's project
  *
  * If no theme exists for the project, GET returns the default Underpeaks theme.
  * POST creates or overwrites the theme document.
+ *
+ * STYLE: POST rejects a design style that is only available on hosted
+ * Underpeaks. This keeps the database clean and gives the user a clear
+ * message. It is NOT the real lock - Studio re-checks on every generation.
  */
 
 import { getConfiguredAdapter } from '@/app/lib/getConfiguredAdapter'
+import { isCoreStyle }          from '@/app/lib/styles'
+import { FLAGS }                from '@/app/lib/codegen/flags'
 import { NextRequest, NextResponse } from 'next/server'
 
 // ---------------------------------------------------------------------------
-// Default theme — Underpeaks brand defaults
+// Default theme - Underpeaks brand defaults
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_THEME = {
@@ -44,32 +50,10 @@ export const DEFAULT_THEME = {
     density: 'default',
     shadow:  'sm',
   },
-  flags: {
-    // Appearance
-    'dark-mode':          false,
-    'system-theme':       false,
-    // Localisation
-    'multi-language':     false,
-    'rtl-support':        false,
-    // App Behaviour
-    'offline-mode':       false,
-    'push-notifications': false,
-    'splash-screen':      false,
-    'onboarding':         false,
-    // Auth — paid
-    '2fa':                false,
-    'biometric':          false,
-    'social-login':       false,
-    'magic-link':         false,
-    'sso':                false,
-    // Advanced — paid
-    'analytics':          false,
-    'ab-testing':         false,
-    'feature-gating':     false,
-    // Code generation
-    'flutter-state':      'riverpod',
-    'nextjs-router':      'app-router',
-  },
+  // Every flag at its default, taken from the shared flag list
+  // (app/lib/codegen/flags.ts) so Core, Studio and the generators always
+  // agree on the defaults. New flags appear here without editing this file.
+  flags: Object.fromEntries(FLAGS.map((f) => [f.id, f.default])) as Record<string, boolean | string>,
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +113,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 }
 
 // ---------------------------------------------------------------------------
-// POST — create or overwrite
+// POST - create or overwrite
 // ---------------------------------------------------------------------------
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -143,6 +127,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     if (!user_id) {
       return NextResponse.json({ success: false, error: 'errors.missingUserId' }, { status: 400 })
+    }
+
+    // Hosted-only design styles cannot be saved from Core.
+    const requestedStyle = flags && typeof flags === 'object' ? flags['designStyle'] : undefined
+    if (typeof requestedStyle === 'string' && !isCoreStyle(requestedStyle)) {
+      return NextResponse.json(
+        { success: false, error: 'That design style is only available on hosted Underpeaks.' },
+        { status: 400 },
+      )
     }
 
     const adapter  = getConfiguredAdapter()
@@ -165,7 +158,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     if (theme_id) {
       // Update existing
-     await adapter.update!(dbConfig, 'nxf_themes', theme_id, {
+      await adapter.update!(dbConfig, 'nxf_themes', theme_id, {
         colours:    colours    ?? DEFAULT_THEME.colours,
         typography: typography ?? DEFAULT_THEME.typography,
         spacing:    spacing    ?? DEFAULT_THEME.spacing,

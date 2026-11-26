@@ -1,4 +1,5 @@
-// File: D:\NXTFLUTTER_CORE\underpeaks-core\main\app\api-public\v1\[project]\[table]\route.ts
+// File: app/api-public/v1/[project]/[table]/route.ts (Core)
+
 
 /**
  * api-public/v1/[project]/[table]/route.ts
@@ -13,9 +14,9 @@
  *
  * Rate limiting: DB-backed. Each API key has rate_limit_count and
  * rate_limit_reset_at columns on nxf_system_apis. On each request:
- *   1. If now > rate_limit_reset_at → reset count to 0, set new window
+ *   1. If now > rate_limit_reset_at -> reset count to 0, set new window
  *   2. Increment count
- *   3. If count > limit → return 429
+ *   3. If count > limit -> return 429
  *
  * Self-hosted limits: 100 req/min per key (upgradeable in hosted version).
  *
@@ -24,21 +25,21 @@
  * FIX (single-tenant project_id mismatch): [project] in the URL is Studio's
  * project_id (decoded from the license key / phone-home), which is NEVER
  * guaranteed to match the project_id value actually stored on Core's own
- * local rows — same root cause already fixed today in
+ * local rows - same root cause already fixed today in
  * assembleProjectData.ts. Core is single-tenant: the local DB only ever
- * holds one project's data, so there is nothing to filter by project_id —
+ * holds one project's data, so there is nothing to filter by project_id -
  * every row already belongs to this install's one project. getModelForTable
  * and the list GET no longer filter by project_id.
  *
  * FIX (hidden fields stripping the primary key): `hidden: true` on a schema
  * column is a presentation-layer concept (don't render this field on the
- * admin form) — it was also being used to strip that field from every API
+ * admin form) - it was also being used to strip that field from every API
  * response, including the primary key column, which is routinely marked
  * hidden for exactly that admin-form reason. That meant the client never
  * received the id it needs for findById/update/delete, crashing every
  * generated model with "null is not a subtype of String" the moment a real
  * record was fetched (confirmed via trace logging on the Flutter side).
- * The primary key (and treat this as a template going forward — likely
+ * The primary key (and treat this as a template going forward - likely
  * foreign keys too) must never be stripped from the API response, only
  * from admin-form rendering. Both the single-record and list fetch below
  * now explicitly exempt the primary key column from the hidden-field set.
@@ -75,7 +76,7 @@ function corsHeaders(): Record<string, string> {
 }
 
 // ---------------------------------------------------------------------------
-// OPTIONS — preflight
+// OPTIONS - preflight
 // ---------------------------------------------------------------------------
 
 export async function OPTIONS() {
@@ -163,7 +164,7 @@ async function validateApiKey(
       return { valid: false, error: 'Invalid or revoked API key', status: 401 }
     }
 
-    // ── Rate limiting ──────────────────────────────────────────────────────
+    // -- Rate limiting ------------------------------------------------------
 
     const now         = Date.now()
     const resetAt     = keyRecord.rate_limit_reset_at
@@ -177,7 +178,7 @@ async function validateApiKey(
       ? new Date(now + WINDOW_MS).toISOString()
       : keyRecord.rate_limit_reset_at
 
-    // Update count in DB — fire and forget, don't block the response
+    // Update count in DB - fire and forget, don't block the response
     const api_id  = keyRecord.api_id ?? keyRecord.id
     const idCol   = keyRecord.api_id ? 'api_id' : 'id'
 
@@ -218,7 +219,7 @@ async function getModelForTable(
     const dbConfig  = adapter.config
     const allModels = await adapter.readAll!(dbConfig, 'nxf_system_models')
 
-    // Single-tenant — don't filter by projectId (Studio's ID, not
+    // Single-tenant - don't filter by projectId (Studio's ID, not
     // guaranteed to match Core's local rows). Match on table name alone.
     return (allModels ?? []).find(
       (m: any) => m.name === tableName
@@ -229,7 +230,7 @@ async function getModelForTable(
 }
 
 // ---------------------------------------------------------------------------
-// GET — list or single record
+// GET - list or single record
 // ---------------------------------------------------------------------------
 
 export async function GET(
@@ -283,7 +284,7 @@ export async function GET(
         )
       }
 
-      // Strip hidden fields — but never strip the primary key, since the
+      // Strip hidden fields - but never strip the primary key, since the
       // client needs it for findById/update/delete regardless of whether
       // it's marked hidden for admin-form purposes.
       const schema  = model.schema ?? {}
@@ -299,14 +300,16 @@ export async function GET(
         if (!hidden.has(k)) safeRecord[k] = v
       })
 
-      return NextResponse.json({ record: safeRecord }, { headers: corsHeaders() })
+      // `data` is the key the generated Flutter and Next.js apps read (same as
+      // hosted). `record` stays for existing callers.
+      return NextResponse.json({ record: safeRecord, data: safeRecord }, { headers: corsHeaders() })
     }
 
     // List
     let records = await adapter.readAll!(dbConfig, table)
     if (!records) records = []
 
-    // Single-tenant — don't filter by project_id (Studio's ID, not
+    // Single-tenant - don't filter by project_id (Studio's ID, not
     // guaranteed to match Core's local rows). Every row in this local DB
     // already belongs to this install's one project.
     // records = records.filter((r: any) => r.project_id === projectId)
@@ -342,7 +345,7 @@ export async function GET(
       })
     }
 
-    // Strip hidden fields — but never strip the primary key. Same reasoning
+    // Strip hidden fields - but never strip the primary key. Same reasoning
     // as the single-record branch above.
     const schema  = model.schema ?? {}
     const columns = Array.isArray(schema) ? schema : (schema.columns ?? [])
@@ -363,7 +366,10 @@ export async function GET(
         return safe
       })
 
+    // `data` is the key the generated Flutter and Next.js apps read (same as
+    // hosted). `records` stays for existing callers.
     return NextResponse.json({
+      data:    safeRecords,
       records: safeRecords,
       total:   records.length,
       page:    pageNum,
@@ -377,7 +383,7 @@ export async function GET(
 }
 
 // ---------------------------------------------------------------------------
-// POST — create record
+// POST - create record
 // ---------------------------------------------------------------------------
 
 export async function POST(
@@ -429,8 +435,9 @@ export async function POST(
 
     const created = await adapter.create!(dbConfig, table, record)
 
+    const saved = stripHidden(model, typeof created === 'object' ? created : record)
     return NextResponse.json(
-      { success: true, record: stripHidden(model, typeof created === 'object' ? created : record) },
+      { success: true, record: saved, data: saved },
       { status: 201, headers: corsHeaders() }
     )
   } catch (err: any) {
@@ -439,7 +446,7 @@ export async function POST(
 }
 
 // ---------------------------------------------------------------------------
-// PATCH — update record
+// PATCH - update record
 // ---------------------------------------------------------------------------
 
 export async function PATCH(
@@ -496,8 +503,9 @@ export async function PATCH(
       updated_at: new Date().toISOString(),
     }, idCol)
 
+    const saved = stripHidden(model, updated)
     return NextResponse.json(
-      { success: true, record: stripHidden(model, updated) },
+      { success: true, record: saved, data: saved },
       { headers: corsHeaders() }
     )
   } catch (err: any) {
@@ -506,7 +514,7 @@ export async function PATCH(
 }
 
 // ---------------------------------------------------------------------------
-// DELETE — delete record
+// DELETE - delete record
 // ---------------------------------------------------------------------------
 
 export async function DELETE(
